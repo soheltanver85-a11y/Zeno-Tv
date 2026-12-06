@@ -17,6 +17,7 @@
         }
         .video-js { width: 100% !important; height: 100% !important; }
         
+        /* স্থির কোলনসহ প্রিমিয়াম লাল নিয়ন ঘড়ির স্টাইল */
         .zeno-clock {
             position: absolute;
             top: 20px;
@@ -24,7 +25,7 @@
             background: rgba(0, 0, 0, 0.75); 
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
-            color: #ff0000;
+            color: #ff0000; /* সম্পূর্ণ লাল টেক্সট */
             padding: 10px 24px;
             border-radius: 35px;
             font-family: 'Consolas', 'Courier New', monospace;
@@ -41,6 +42,7 @@
             text-shadow: 0 0 12px rgba(255, 0, 0, 0.8); 
         }
         
+        /* ঘড়ির ভেতরের এএম/পিএম টেক্সট */
         .zeno-clock .ampm {
             font-size: 16px;
             color: #ffa500; 
@@ -49,6 +51,7 @@
             text-shadow: 0 0 8px rgba(255, 165, 0, 0.6);
         }
 
+        /* কোলন চিহ্নটি এখন একদম স্থির থাকবে, কোনো অ্যানিমেশন নেই */
         .zeno-clock .fixed-colon {
             opacity: 1;
         }
@@ -75,6 +78,7 @@
             outline: none; transition: 0.3s;
         }
 
+        /* অ্যান্ড্রয়েড টিভি রিমোটের ফোকাস ইফেক্ট */
         .tab:focus, .card:focus, .refresh-btn:focus, .custom-fs-btn:focus, .apk-btn:focus, #search-input:focus { 
             border-color: #fff !important; 
             transform: scale(1.06); 
@@ -86,6 +90,7 @@
 
         #scroll-content { flex-grow: 1; overflow-y: auto; scroll-behavior: smooth; padding: 20px; }
         
+        /* ফিক্সড গ্রিড কলাম */
         .grid { 
             display: grid; 
             grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); 
@@ -97,6 +102,7 @@
         .logo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
         .name { padding: 12px; font-size: 14px; font-weight: bold; text-align: center; color: #ccc; pointer-events: none; }
         
+        /* ফেভারিট হার্ট আইকন */
         .card.is-fav::after {
             content: '❤️';
             position: absolute;
@@ -108,6 +114,7 @@
 
         .ch-index { position: absolute; top: 8px; left: 8px; background: var(--blue); color: white; font-size: 12px; font-weight: bold; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 50%; z-index: 5; }
 
+        /* উন্নত অন-স্ক্রিন ডিসপ্লে (OSD) */
         #osd-msg { 
             position: fixed; bottom: 60vh; left: 50%; transform: translateX(-50%);
             background: rgba(0, 0, 0, 0.85); color: white; font-size: 28px; font-weight: bold; 
@@ -115,6 +122,16 @@
             border: 3px solid var(--blue); text-align: center; pointer-events: none;
             box-shadow: 0 0 30px rgba(0, 136, 255, 0.5);
             letter-spacing: 1px;
+        }
+        .card.playing { border-color: var(--accent); box-shadow: 0 0 14px rgba(255,0,0,.55); }
+        #player-wrapper.pseudo-fs { height: 100vh; border: 0; }
+        #empty-msg { grid-column: 1/-1; text-align: center; color: #888; padding: 40px 10px; font-size: 18px; line-height: 1.6; }
+        @media (max-width: 700px) {
+            #search-input { min-width: 180px; }
+            .tab, .apk-btn, .refresh-btn, .custom-fs-btn { padding: 12px 16px; font-size: 14px; }
+            .zeno-clock { font-size: 16px; top: 10px; right: 10px; padding: 6px 14px; }
+            #osd-msg { font-size: 18px; padding: 12px 24px; bottom: 55vh; width: 80%; box-sizing: border-box; }
+            .grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
         }
     </style>
 </head>
@@ -124,6 +141,7 @@
 
 <div id="player-wrapper">
     <video id="tv-player" class="video-js vjs-default-skin vjs-big-play-centered" controls preload="auto" playsinline></video>
+    <!-- স্থির কোলনসহ লাইভ ঘড়ি -->
     <div id="live-clock" class="zeno-clock">00<span class="fixed-colon">:</span>00 <span class="ampm">AM</span></div>
 </div>
 
@@ -146,8 +164,8 @@
 
 <script>
     const player = videojs('tv-player', {
-        fluid: false,
-        liveui: true
+        liveui: true, preload: 'auto',
+        html5: { vhs: { overrideNative: true, enableLowInitialPlaylist: true }, nativeAudioTracks: false, nativeVideoTracks: false }
     });
     const m3uUrl = 'https://raw.githubusercontent.com/soheltanver85-a11y/Live-tv/refs/heads/main/Live%20tv';
     const apkDownloadUrl = 'https://www.mediafire.com/file/yvksk56pmlwx9m9/Zeno_Tv.apk/file';
@@ -157,20 +175,16 @@
     let currentView = 'all';
     let numBuffer = "";
     let osdTimeout;
-    let lastPlayedUrl = "";
+    let lastPlayedUrl = localStorage.getItem('zeno_last') || "";
+    let retryCount = 0, retryTimer, stallTimer, favTimer, searchTerm = "", started = false;
+    const isFs = () => player.isFullscreen() || document.body.classList.contains('pseudo-fs');
 
-    player.on('error', function () {
-        const err = player.error();
-        const code = err ? err.code : 'Unknown';
-        const msg = err && err.message ? err.message : 'স্ট্রিম লোড করা যাচ্ছে না';
-        showOSD(`❌ প্লেয়ার এরর (${code}): ${msg}`);
-    });
-
+    // বাংলাদেশ টাইম অনুযায়ী ঘড়ি আপডেট করার জন্য ফাংশন
     function updateBangladeshClock() {
         const clockEl = document.getElementById('live-clock');
         if (!clockEl) return;
 
-        const bdTime = new Date().toLocaleString("en-US", { timeZone: "Asia/Dhaka" });
+        const bdTime = new Date().toLocaleString("en-US", {timeZone: "Asia/Dhaka"});
         const date = new Date(bdTime);
         
         let hours = date.getHours();
@@ -183,142 +197,212 @@
         hours = hours < 10 ? '0' + hours : hours;
         minutes = minutes < 10 ? '0' + minutes : minutes;
         
+        // এখানে কোলনের ক্লাস পরিবর্তন করে fixed-colon করা হয়েছে যাতে এটি স্থির থাকে
         clockEl.innerHTML = `${hours}<span class="fixed-colon">:</span>${minutes}<span class="ampm">${ampm}</span>`;
     }
     setInterval(updateBangladeshClock, 1000);
 
     async function init() {
-        updateBangladeshClock(); 
-        const cachedData = localStorage.getItem('zeno_cache');
-        if (cachedData) {
-            allChannels = JSON.parse(cachedData);
-            renderGrid(allChannels, false); 
-        }
-        await fetchChannels(); 
+        updateBangladeshClock();
+        const cached = localStorage.getItem('zeno_cache');
+        try { if (cached) allChannels = JSON.parse(cached) || []; } catch (e) { allChannels = []; }
+        applyView();
+        autoStart();
+        await fetchChannels();
+        autoStart();
+    }
+
+    function autoStart() {
+        if (started || !lastPlayedUrl) return;
+        const ch = allChannels.find(c => c.url === lastPlayedUrl);
+        if (ch) { started = true; playChannel(ch, null); }
     }
 
     async function fetchChannels() {
         try {
-            const res = await fetch(m3uUrl);
-            const data = await res.text();
-            const lines = data.split('\n');
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), 15000);
+            const res = await fetch(m3uUrl, { signal: ctl.signal });
+            clearTimeout(t);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const lines = (await res.text()).split(/\r?\n/);
             let name = "", logo = "";
-            let newChannels = [];
-
+            const list = [];
             lines.forEach(line => {
                 line = line.trim();
-                if (line.includes('#EXTINF:')) {
-                    const nameParts = line.split(',');
-                    name = nameParts[nameParts.length - 1].trim();
+                if (line.startsWith('#EXTINF:')) {
+                    name = line.substring(line.lastIndexOf(',') + 1).trim();
                     logo = (line.match(/tvg-logo="([^"]+)"/) || [])[1] || "";
-                } else if (line.startsWith('http')) {
-                    newChannels.push({ name: name || "Channel", url: line, logo });
+                } else if (/^https?:/i.test(line)) {
+                    list.push({ name: name || "Channel", url: line, logo });
+                    name = ""; logo = "";
                 }
             });
-
-            if (newChannels.length > 0) {
-                allChannels = newChannels;
-                localStorage.setItem('zeno_cache', JSON.stringify(allChannels));
-                if (currentView === 'all') renderGrid(allChannels, false);
+            if (list.length && JSON.stringify(list) !== JSON.stringify(allChannels)) {
+                allChannels = list;
+                localStorage.setItem('zeno_cache', JSON.stringify(list));
+                applyView();
             }
         } catch (e) {
             console.error("Fetch error:", e);
-            showOSD("⚠️ চ্যানেল লিস্ট লোড করা যায়নি");
+            if (!allChannels.length) showOSD("⚠️ ইন্টারনেট সংযোগ চেক করে 🔄 রিফ্রেশ চাপুন");
         }
     }
 
-    function renderGrid(list, shouldFocus = true) {
+    function esc(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function applyView() {
+        let list = currentView === 'fav' ? favChannels : allChannels;
+        if (searchTerm) {
+            const q = searchTerm.toLowerCase();
+            list = list.filter(c => c.name.toLowerCase().includes(q));
+        }
+        renderGrid(list);
+    }
+
+    function renderGrid(list) {
         const grid = document.getElementById('channel-grid');
         grid.innerHTML = '';
-        
-        list.forEach((ch) => {
+        if (!list.length) {
+            const msg = searchTerm ? 'কোনো চ্যানেল পাওয়া যায়নি'
+                : currentView === 'fav' ? 'প্রিয় তালিকা খালি।<br>কোনো চ্যানেলে OK বাটন চেপে ধরে রাখুন (মোবাইলে আঙুল চেপে ধরুন)'
+                : 'চ্যানেল লোড হচ্ছে...';
+            grid.innerHTML = `<div id="empty-msg">${msg}</div>`;
+            return;
+        }
+
+        list.forEach(ch => {
             const isFavorite = favChannels.some(f => f.url === ch.url);
             const card = document.createElement('div');
-            card.className = `card nav-item ${isFavorite ? 'is-fav' : ''}`;
+            card.className = `card nav-item${isFavorite ? ' is-fav' : ''}${ch.url === lastPlayedUrl ? ' playing' : ''}`;
             card.tabIndex = 0;
-            
+
             const originalIdx = allChannels.findIndex(c => c.url === ch.url) + 1;
             card.setAttribute('data-index', originalIdx);
             card.setAttribute('data-url', ch.url);
-            
-            card.innerHTML = `<div class="ch-index">${originalIdx}</div>
-                              <div class="logo-box"><img src="${ch.logo}" loading="lazy" onerror="this.src='https://via.placeholder.com/150?text=TV'"></div>
-                              <div class="name">${ch.name}</div>`;
 
+            const img = ch.logo ? `<img src="${esc(ch.logo)}" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
+            card.innerHTML = `<div class="ch-index">${originalIdx}</div>
+                              <div class="logo-box">${img}</div>
+                              <div class="name">${esc(ch.name)}</div>`;
+
+            let clickTimer;
             card.addEventListener('click', () => {
-                playChannel(ch, card, false);
+                if (clickTimer) {
+                    clearTimeout(clickTimer);
+                    clickTimer = null;
+                    goFullscreen();
+                } else {
+                    clickTimer = setTimeout(() => {
+                        playChannel(ch, card);
+                        clickTimer = null;
+                    }, 250);
+                }
             });
+            card.addEventListener('contextmenu', e => { e.preventDefault(); toggleFavorite(ch, card); });
 
             grid.appendChild(card);
         });
 
-        if (shouldFocus) {
-            focusLastOrFirstChannel(false);
-        }
+        if (document.activeElement !== document.getElementById('search-input')) focusLastOrFirstChannel();
     }
 
-    function focusLastOrFirstChannel(shouldScroll = true) {
+    function focusLastOrFirstChannel() {
         if (lastPlayedUrl) {
             const targetCard = document.querySelector(`.card[data-url="${lastPlayedUrl}"]`);
             if (targetCard) {
-                if (shouldScroll) targetCard.scrollIntoView({ behavior: 'auto', block: 'center' });
-                targetCard.focus({ preventScroll: !shouldScroll });
+                targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                targetCard.focus();
                 return;
             }
         }
         const firstCard = document.querySelector('#channel-grid .card');
-        if (firstCard) firstCard.focus({ preventScroll: !shouldScroll });
+        if (firstCard) firstCard.focus();
     }
 
     function toggleFavorite(ch, card) {
         const index = favChannels.findIndex(f => f.url === ch.url);
         if (index === -1) {
             favChannels.push(ch);
-            if (card) card.classList.add('is-fav');
+            if(card) card.classList.add('is-fav');
             showOSD(`❤️ ${ch.name} প্রিয় তালিকায় যুক্ত হলো`);
         } else {
             favChannels.splice(index, 1);
-            if (card) card.classList.remove('is-fav');
+            if(card) card.classList.remove('is-fav');
             showOSD(`💔 প্রিয় তালিকা থেকে বাদ দেওয়া হলো`);
-            if (currentView === 'fav') renderGrid(favChannels, true);
+            if(currentView === 'fav') applyView();
         }
         localStorage.setItem('zeno_favs', JSON.stringify(favChannels));
     }
 
-    function playChannel(ch, card, shouldScroll = true) {
-        lastPlayedUrl = ch.url;
-        showOSD(`⏳ লোড হচ্ছে: ${ch.name}`);
+    function streamType(u) {
+        return u.split('?')[0].toLowerCase().endsWith('.mp4') ? 'video/mp4' : 'application/x-mpegURL';
+    }
 
+    function loadStream(ch) {
         player.error(null);
-        player.src({ src: ch.url });
-        player.load();
+        player.src({ src: ch.url, type: streamType(ch.url) });
+        const p = player.play();
+        if (p && p.catch) p.catch(() => { player.muted(true); player.play().catch(() => {}); });
+    }
 
-        const playPromise = player.play();
-        if (playPromise && typeof playPromise.then === 'function') {
-            playPromise.then(() => {
-                showOSD(`📺 এখন দেখছেন: ${ch.name}`);
-            }).catch((err) => {
-                showOSD(`⚠️ প্লে শুরু হয়নি: ${err && err.name ? err.name : 'Blocked/Error'}`);
-            });
+    function playChannel(ch, card) {
+        lastPlayedUrl = ch.url;
+        localStorage.setItem('zeno_last', ch.url);
+        retryCount = 0;
+        clearTimeout(retryTimer);
+        if (card) player.muted(false);
+        loadStream(ch);
+        showOSD(`📺 এখন দেখছেন: ${ch.name}`);
+
+        document.querySelectorAll('.card.playing').forEach(c => c.classList.remove('playing'));
+        const target = card || document.querySelector(`.card[data-url="${ch.url}"]`);
+        if (target) {
+            target.classList.add('playing');
+            if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.focus(); }
+        }
+    }
+
+    function zap(d) {
+        if (!allChannels.length) return;
+        let i = allChannels.findIndex(c => c.url === lastPlayedUrl);
+        i = (i + d + allChannels.length) % allChannels.length;
+        const ch = allChannels[i];
+        playChannel(ch, document.querySelector(`.card[data-url="${ch.url}"]`));
+    }
+
+    player.on('error', () => {
+        if (!lastPlayedUrl) return;
+        if (retryCount < 3) {
+            retryCount++;
+            showOSD(`⚠️ স্ট্রিম পাওয়া যাচ্ছে না, আবার চেষ্টা (${retryCount}/3)`);
+            clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => {
+                const ch = allChannels.find(c => c.url === lastPlayedUrl);
+                if (ch) loadStream(ch);
+            }, 2000 * retryCount);
         } else {
-            showOSD(`📺 এখন দেখছেন: ${ch.name}`);
+            showOSD("❌ চ্যানেলটি এখন চলছে না, অন্য চ্যানেল দেখুন");
         }
-        
-        if (card) {
-            if (shouldScroll) card.scrollIntoView({ behavior: 'auto', block: 'center' });
-            card.focus({ preventScroll: !shouldScroll });
-        }
+    });
+    player.on('waiting', () => { clearTimeout(stallTimer); stallTimer = setTimeout(() => player.trigger('error'), 15000); });
+    player.on('playing', () => { retryCount = 0; clearTimeout(stallTimer); keepAwake(); });
+
+    async function keepAwake() {
+        try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
     }
 
     function showCategory(type) {
         currentView = type;
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        if (type === 'all') {
+        if(type === 'all') {
             document.getElementById('btn-all').classList.add('active');
-            renderGrid(allChannels, true);
+            applyView();
         } else {
             document.getElementById('btn-fav').classList.add('active');
-            renderGrid(favChannels, true);
+            applyView();
         }
     }
 
@@ -327,7 +411,7 @@
         osd.innerText = msg;
         osd.style.display = 'block';
         clearTimeout(osdTimeout);
-        osdTimeout = setTimeout(() => osd.style.display = 'none', 3500);
+        osdTimeout = setTimeout(() => osd.style.display = 'none', 3000);
     }
 
     function handleNumberKey(key) {
@@ -343,8 +427,8 @@
             const chData = allChannels[targetIdx - 1];
             if (chData) {
                 const targetCard = document.querySelector(`.card[data-index="${targetIdx}"]`);
-                if (player.isFullscreen()) player.exitFullscreen();
-                playChannel(chData, targetCard, true);
+                if (isFs()) exitFs();
+                playChannel(chData, targetCard);
             } else {
                 showOSD("❌ এই নম্বরে কোনো চ্যানেল নেই!");
             }
@@ -352,9 +436,26 @@
         }, 1800);
     }
 
-    function goFullscreen() {
+    function pseudoFs() {
+        document.body.classList.add('pseudo-fs');
+        document.getElementById('player-wrapper').classList.add('pseudo-fs');
+    }
+
+    function exitFs() {
+        document.body.classList.remove('pseudo-fs');
+        document.getElementById('player-wrapper').classList.remove('pseudo-fs');
         if (player.isFullscreen()) player.exitFullscreen();
-        else player.requestFullscreen();
+        setTimeout(focusLastOrFirstChannel, 200);
+    }
+
+    function goFullscreen() {
+        if (isFs()) { exitFs(); return; }
+        try {
+            const r = player.requestFullscreen();
+            if (r && r.catch) r.catch(pseudoFs);
+        } catch (e) { pseudoFs(); }
+        // কিছু টিভির WebView-তে ফুলস্ক্রিন API কাজ করে না, তাই বিকল্প ফুলস্ক্রিন
+        setTimeout(() => { if (!player.isFullscreen()) pseudoFs(); }, 500);
     }
 
     player.on('fullscreenchange', () => {
@@ -363,7 +464,7 @@
             player.el().appendChild(clock);
         } else {
             document.getElementById('player-wrapper').appendChild(clock);
-            setTimeout(() => focusLastOrFirstChannel(true), 200);
+            setTimeout(focusLastOrFirstChannel, 200);
         }
     });
 
@@ -374,125 +475,8 @@
 
     function downloadAPK() { window.open(apkDownloadUrl, '_blank'); }
 
-    window.addEventListener('keydown', (e) => {
-        if (e.key >= '0' && e.key <= '9') {
-            handleNumberKey(e.key);
-            return;
-        }
-
-        const active = document.activeElement;
-
-        if (e.key === 'Enter' || e.keyCode === 13) {
-            if (active && active.classList.contains('card')) {
-                const url = active.getAttribute('data-url');
-                const chData = allChannels.find(c => c.url === url);
-                if (chData) {
-                    e.preventDefault();
-                    playChannel(chData, active, false);
-                    return;
-                }
-            }
-        }
-
-        if (e.key === 'MediaPlayPause' || e.keyCode === 179 || e.keyCode === 85) {
-            let targetCard = active;
-            if (!targetCard || !targetCard.classList.contains('card')) {
-                targetCard = document.querySelector(`.card[data-url="${lastPlayedUrl}"]`);
-            }
-            if (targetCard) {
-                const url = targetCard.getAttribute('data-url');
-                const chData = allChannels.find(c => c.url === url);
-                if (chData) {
-                    toggleFavorite(chData, targetCard);
-                    e.preventDefault();
-                }
-            }
-            return;
-        }
-
-        if (e.key === 'Back' || e.key === 'Escape' || e.keyCode === 8) {
-            if (player.isFullscreen()) {
-                player.exitFullscreen();
-                e.preventDefault();
-            }
-            focusLastOrFirstChannel(true);
-            return;
-        }
-
-        if (!active) return;
-
-        const menuItems = Array.from(document.querySelectorAll('.tabs-container .nav-item'));
-        const grid = document.getElementById('channel-grid');
-        const cards = Array.from(grid.querySelectorAll('.card'));
-        
-        const isMenu = menuItems.includes(active);
-        const isCard = cards.includes(active);
-
-        if (!isMenu && !isCard) return;
-
-        let columns = 1;
-        if (cards.length > 0) {
-            const firstCardTop = cards[0].getBoundingClientRect().top;
-            columns = cards.filter(c => c.getBoundingClientRect().top === firstCardTop).length || 1;
-        }
-
-        if (isMenu) {
-            const idx = menuItems.indexOf(active);
-            if (e.key === 'ArrowRight' && idx < menuItems.length - 1) {
-                menuItems[idx + 1].focus();
-                e.preventDefault();
-            } else if (e.key === 'ArrowLeft' && idx > 0) {
-                menuItems[idx - 1].focus();
-                e.preventDefault();
-            } else if (e.key === 'ArrowDown') {
-                const lastCard = document.querySelector(`.card[data-url="${lastPlayedUrl}"]`);
-                if (lastCard) lastCard.focus();
-                else if (cards.length > 0) cards[0].focus();
-                e.preventDefault();
-            }
-        } 
-        else if (isCard) {
-            const idx = cards.indexOf(active);
-
-            switch (e.key) {
-                case 'ArrowRight':
-                    if (idx < cards.length - 1) {
-                        cards[idx + 1].focus();
-                        cards[idx + 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                    e.preventDefault();
-                    break;
-                    
-                case 'ArrowLeft':
-                    if (idx > 0) {
-                        cards[idx - 1].focus();
-                        cards[idx - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                    e.preventDefault();
-                    break;
-                    
-                case 'ArrowDown':
-                    if (idx + columns < cards.length) {
-                        cards[idx + columns].focus();
-                        cards[idx + columns].scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                    e.preventDefault();
-                    break;
-                    
-                case 'ArrowUp':
-                    if (idx - columns >= 0) {
-                        cards[idx - columns].focus();
-                        cards[idx - columns].scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    } else {
-                        if (menuItems.length > 0) menuItems[0].focus();
-                    }
-                    e.preventDefault();
-                    break;
-            }
-        }
-    });
-
-    init();
-</script>
-</body>
-</html>
+    // কি-বোর্ড নেভিগেশন ইঞ্জিন
+    const isEnter = e => e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23;
+    const sInp = document.getElementById('search-input');
+    function openSearch() { sInp.blur(); sInp.readOnly = false; sInp.focus(); }
+    function cl
